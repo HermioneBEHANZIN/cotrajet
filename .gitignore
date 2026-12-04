@@ -1,0 +1,26 @@
+# Environnements et secrets
+.env
+.env.*
+!.env.example
+*.log
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.egg-info/
+.eggs/
+venv/
+.venv/
+env/
+staticfiles/
+media/
+local_settings.py
+
+# Node / React
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+.DS_Store
+Thumbs.db
