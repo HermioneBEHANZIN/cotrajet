@@ -3,6 +3,8 @@ from django.db.models import Q
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .models import Vehicle
+
 User = get_user_model()
 
 
@@ -84,14 +86,6 @@ class LoginSerializer(serializers.Serializer):
             "refresh": str(refresh),
             "user": UserProfileSerializer(user, context=self.context).data,
         }
-from django.contrib.auth import get_user_model
-from django.db.models import Q
-from rest_framework import serializers
-from rest_framework_simplejwt.tokens import RefreshToken
-
-from .models import Vehicle
-
-User = get_user_model()
 
 
 class VehicleSerializer(serializers.ModelSerializer):
@@ -110,3 +104,8 @@ class VehicleSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "owner_id", "created_at"]
+
+    def validate_seats(self, value):
+        if value < 1:
+            raise serializers.ValidationError("Le nombre de places doit être supérieur ou égal à 1.")
+        return value

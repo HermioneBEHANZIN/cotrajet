@@ -1,19 +1,23 @@
-﻿from rest_framework import status
+﻿from drf_spectacular.utils import extend_schema, extend_schema_view
+from rest_framework import permissions, status, viewsets
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .models import Vehicle
 from .serializers import (
     LoginSerializer,
     RegisterSerializer,
     UserProfileSerializer,
+    VehicleSerializer,
 )
 
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(request=RegisterSerializer, responses={201: UserProfileSerializer})
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -33,6 +37,7 @@ class RegisterView(APIView):
 class LoginView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(request=LoginSerializer, responses={200: dict})
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -42,10 +47,12 @@ class LoginView(APIView):
 class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses={200: UserProfileSerializer})
     def get(self, request):
         serializer = UserProfileSerializer(request.user, context={"request": request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
+    @extend_schema(request=UserProfileSerializer, responses={200: UserProfileSerializer})
     def patch(self, request):
         serializer = UserProfileSerializer(
             request.user,
@@ -56,63 +63,25 @@ class MeView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=status.HTTP_200_OK)
-from django.shortcuts import get_object_or_404
-from .models import Vehicle
-from .serializers import VehicleSerializer
 
 
-class VehicleListCreateView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        vehicles = Vehicle.objects.filter(owner=request.user).order_by("-created_at")
-        serializer = VehicleSerializer(vehicles, many=True, context={"request": request})
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    def post(self, request):
-        serializer = VehicleSerializer(data=request.data, context={"request": request})
-        serializer.is_valid(raise_exception=True)
-        vehicle = serializer.save(owner=request.user)
-        output = VehicleSerializer(vehicle, context={"request": request})
-        return Response(output.data, status=status.HTTP_201_CREATED)
+class IsVehicleOwner(permissions.BasePermission):
+    def has_object_permission(self, request, view, obj):
+        return obj.owner == request.user
 
 
-class VehicleDetailView(APIView):
-    permission_classes = [IsAuthenticated]
+@extend_schema_view(
+    retrieve=extend_schema(parameters=[]),
+)
+class VehicleViewSet(viewsets.ModelViewSet):
+    serializer_class = VehicleSerializer
+    permission_classes = [IsAuthenticated, IsVehicleOwner]
+    queryset = Vehicle.objects.none()
 
-    def get_object(self, request, pk):
-        return get_object_or_404(Vehicle, pk=pk, owner=request.user)
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Vehicle.objects.none()
+        return Vehicle.objects.filter(owner=self.request.user).order_by("-created_at", "id")
 
-    def get(self, request, pk):
-        vehicle = self.get_object(request, pk)
-        serializer = VehicleSerializer(vehicle, context={"request": request})
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    def patch(self, request, pk):
-        vehicle = self.get_object(request, pk)
-        serializer = VehicleSerializer(
-            vehicle,
-            data=request.data,
-            partial=True,
-            context={"request": request},
-        )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    def put(self, request, pk):
-        vehicle = self.get_object(request, pk)
-        serializer = VehicleSerializer(
-            vehicle,
-            data=request.data,
-            partial=False,
-            context={"request": request},
-        )
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    def delete(self, request, pk):
-        vehicle = self.get_object(request, pk)
-        vehicle.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
